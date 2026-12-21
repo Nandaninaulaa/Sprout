@@ -45,6 +45,23 @@ npm run preview
 
 No Node? Open the built `dist/index.html` through any static server, or deploy the `dist/` folder to Netlify or Vercel.
 
+## Automated tests and CI
+
+From the `sprout/` directory:
+
+```bash
+npm install
+npm test             # Vitest unit and DOM integration tests (one run)
+npm run test:watch   # Interactive watch mode
+npm run build        # Verify production Vite build
+```
+
+The tests cover bulk task parsing, task completion, deletion and ordering, energy-based task limits, plant progress, localStorage round trips and failure handling, focus timer transitions (pause, resume, break and completion), and an integration smoke test of the demo-to-check-in workflow.
+
+The GitHub Actions workflow at `../.github/workflows/ci.yml` runs the tests and production build for pull requests and pushes to `main`, using Node.js 20. It installs dependencies in `sprout/`, which is the actual Vite project directory.
+
+The task planner, storage and focus timer helpers are extracted into `src/planner.js`, `src/storage.js`, and `src/focus-timer.js`. The existing UI in `src/main.js` calls those same functions, so the unit tests cover production logic rather than duplicating its algorithms.
+
 ## Tech
 Vite + plain HTML, CSS and JavaScript. No backend; state is stored in `localStorage`. Typography: Lexend (Google Fonts).
 
