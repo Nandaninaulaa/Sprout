@@ -1,5 +1,6 @@
 import { expect, it, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { registerPwa } from '../src/pwa.js';
 
 function setup({ controller = {}, waiting = null } = {}) {
@@ -32,7 +33,7 @@ function setup({ controller = {}, waiting = null } = {}) {
 }
 
 it('provides a scoped manifest with 192px, 512px and maskable icons', () => {
-  const manifest = JSON.parse(readFileSync(new URL('../public/manifest.webmanifest', import.meta.url)));
+  const manifest = JSON.parse(readFileSync(resolve(process.cwd(), 'public/manifest.webmanifest'), 'utf8'));
   expect(manifest.display).toBe('standalone');
   expect(manifest.start_url).toBe('.');
   expect(manifest.scope).toBe('.');
