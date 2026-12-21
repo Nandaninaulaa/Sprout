@@ -1,8 +1,11 @@
 import "./style.css";
+import { visibleTasks, plantStage, parseTasks, moveTask, toggleTask, deleteTask } from "./planner.js";
+import { loadState, saveState } from "./storage.js";
+import { newFocusTimer, pauseOrResume, switchTimerMode, advanceTimer, formatTime } from "./focus-timer.js";
 const $=s=>document.querySelector(s),esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const KEY='sprout.v1',DEF={set:{dys:0,size:16,hc:0,rm:0,calm:0,theme:'auto'},name:'',subs:[],time:'Morning',energy:null,tasks:[],hist:[],streak:0};
-let S;try{S=Object.assign({},DEF,JSON.parse(localStorage.getItem(KEY)||'{}'));S.set=Object.assign({},DEF.set,S.set)}catch(e){S=JSON.parse(JSON.stringify(DEF))}
-function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){$('#err').hidden=false}}
+let S=loadState(localStorage,DEF,KEY);
+function save(){if(!saveState(localStorage,S,KEY))$('#err').hidden=false}
 const SEED=[['Biology','Summarise Chapter 4','Read just the first page of Chapter 4'],['Maths','Practise 5 integration problems','Solve one worked example'],['History','Outline your essay introduction','Write one opening sentence'],['Physics','Review lab notes','Skim your lab notes once'],['English','Annotate the assigned poem','Underline three lines that stand out'],['Chemistry','Make 20 flashcards','Make 5 flashcards'],['CS','Debug assignment 3','Re-read the error message and note one clue']].map((x,i)=>({id:i+1,s:x[0],t:x[1],tiny:x[2],done:false}));
 const HIST=[['Mon','Okay',4],['Tue','Great',7],['Wed','Low',2],['Thu','Okay',4],['Fri','Great',6],['Sat','Low',1],['Sun','Okay',3]].map(x=>({d:x[0],e:x[1],n:x[2]}));
 const FULL={Mon:'Monday',Tue:'Tuesday',Wed:'Wednesday',Thu:'Thursday',Fri:'Friday',Sat:'Saturday',Sun:'Sunday'};
@@ -10,8 +13,8 @@ const EN={low:{n:2,m:10,t:'Low',ic:'🌙',d:'Running on empty. Show me the tinie
 const rm=()=>S.set.rm||matchMedia('(prefers-reduced-motion: reduce)').matches;
 function apply(){const s=S.set,d=document.documentElement;d.style.fontSize=s.size+'px';s.hc?d.setAttribute('data-hc','1'):d.removeAttribute('data-hc');s.theme==='auto'?d.removeAttribute('data-theme'):d.setAttribute('data-theme',s.theme);document.body.classList.toggle('dys',!!s.dys);document.body.classList.toggle('rm',!!s.rm);document.body.classList.toggle('calm',!!s.calm)}
 const say=t=>{$('#live').textContent='';setTimeout(()=>$('#live').textContent=t,50)};
-const shown=()=>S.tasks.slice(0,EN[S.energy||'great'].n);
-const stage=()=>{const a=shown();return a.length?Math.min(4,Math.round(a.filter(t=>t.done).length/a.length*4)):0};
+const shown=()=>visibleTasks(S.tasks,S.energy);
+const stage=()=>plantStage(shown());
 const SN=['Seed','Sprout','Seedling','Growing','In full bloom'];
 function plant(st,cls){let h=st*30,L='';for(let i=0;i<4;i++)if(st>i){const y=190-i*30,sd=i%2?1:-1,cx=100+sd*22;L+=`<ellipse class="${cls||''}" cx="${cx}" cy="${y}" rx="22" ry="10" fill="var(--leaf)" transform="rotate(${sd*-25} ${cx} ${y})"/>`}
 const fl=st===4?`<g class="${cls||''}">${[0,72,144,216,288].map(a=>`<ellipse cx="100" cy="${200-h-16}" rx="8" ry="14" fill="var(--coral)" transform="rotate(${a} 100 ${200-h})"/>`).join('')}<circle cx="100" cy="${200-h}" r="9" fill="#e9b949"/></g>`:'';
@@ -53,28 +56,28 @@ let T={on:false},lastStage=0;
 const NAVL=[['today','Today'],['plan','My tasks'],['checkin','Check-in'],['insights','Insights'],['design','Design notes']];
 function draw(keep){const r=location.hash.replace('#/','').split('?')[0];let v=V[r]?r:'';if((v==='today'||v==='focus')&&!S.energy){location.replace('#/checkin');return}
 const id=keep&&document.activeElement&&document.activeElement.id;clearInterval(T.iv);
-if(v==='focus'){if(!T.on){const m=EN[S.energy].m*60;T={on:true,left:m,total:m,run:true,mode:'focus',m:m}}}else T={on:false};
+if(v==='focus'){if(!T.on)T=newFocusTimer(EN[S.energy].m)}else T={on:false};
 $('#nav').innerHTML=(v===''||v==='onboard')?`<a href="#/design">Design notes</a><button class="lnk" data-a="ap" aria-haspopup="dialog">♿ Accessibility</button>`:NAVL.map(x=>`<a href="#/${x[0]}" ${x[0]===v?'aria-current="page"':''} class="${x[0]==='insights'||x[0]==='design'?'ne':''}">${x[1]}</a>`).join('')+`<button class="lnk" data-a="ap" aria-haspopup="dialog">♿ Accessibility</button>`;
 $('#main').innerHTML=V[v]();
 if(v==='today')S._ls=stage();
 if(v==='focus'){paint();T.iv=setInterval(tick,1000);say('Focus timer started')}
 if(keep){const el=id&&document.getElementById(id);el&&el.focus()}else{window.scrollTo(0,0);$('#main').focus({preventScroll:true})}}
-const fmt=s=>String(Math.floor(s/60)).padStart(2,'0')+':'+String(s%60).padStart(2,'0');
+const fmt=formatTime;
 function paint(){$('#tm').textContent=fmt(T.left);$('#rg').style.strokeDashoffset=565.5*(1-T.left/T.total);$('#pb').textContent=T.run?'Pause':'Resume';$('#mode').textContent=T.mode==='focus'?'Focus time':'Break time';$('#bb').textContent=T.mode==='focus'?'I need a break':'Back to focus'}
-function tick(){if(!T.run)return;T.left--;if(T.left<=0){T.left=0;T.run=false;const m=T.mode==='focus'?'Focus session complete. Nice work.':'Break over. Ready when you are.';say(m);$('#fm').textContent=m}else if(T.left%60===0)say(Math.floor(T.left/60)+' minutes left');paint()}
+function tick(){if(!T.run)return;T=advanceTimer(T);if(T.left===0){const m=T.mode==='focus'?'Focus session complete. Nice work.':'Break over. Ready when you are.';say(m);$('#fm').textContent=m}else if(T.left%60===0)say(Math.floor(T.left/60)+' minutes left');paint()}
 function leaves(x,y){if(rm())return;for(let i=0;i<9;i++){const l=document.createElement('span');l.className='leaf';l.style.cssText=`left:${x}px;top:${y}px;--dx:${(Math.random()-.5)*180}px;--dy:${-40-Math.random()*120}px`;document.body.appendChild(l);setTimeout(()=>l.remove(),950)}}
 function panel(){const s=S.set,sw=(k,l)=>`<label class="sw"><input type="checkbox" data-set="${k}" ${s[k]?'checked':''}> ${l}</label>`;$('#apb').innerHTML=sw('dys','Dyslexia-friendly text and spacing')+sw('hc','High contrast')+sw('rm','Reduce motion')+sw('calm','Calm mode (hide non-essential UI)')+`<label class="f" for="sz" style="margin-top:12px">Text size: <span id="szv">${s.size}</span>px</label><input id="sz" type="range" min="14" max="24" step="1" value="${s.size}" data-set="size" style="width:100%;min-height:44px;accent-color:var(--btn)"><label class="f" for="th" style="margin-top:12px">Theme</label><select id="th" data-set="theme">${['auto','light','dark'].map(t=>`<option value="${t}" ${s.theme===t?'selected':''}>${t[0].toUpperCase()+t.slice(1)}</option>`).join('')}</select>`}
-function parse(txt){return txt.split('\n').map(l=>l.trim()).filter(Boolean).map((l,i)=>{const p=l.split('|').map(x=>x.trim());let t=p[0],s='General';const c=t.indexOf(':');if(c>0&&c<=20){s=t.slice(0,c).trim();t=t.slice(c+1).trim()}if(!t)return null;return{id:Date.now()+i,s,t,m:Math.min(180,Math.max(5,parseInt(p[1])||25)),tiny:p[2]||'Start with just 10 minutes: '+t,done:false}}).filter(Boolean)}
+const parse=txt=>parseTasks(txt);
 function logDay(){const d=new Date(),k=d.toISOString().slice(0,10);S.hist=S.hist.filter(x=>x.k!==k);S.hist.push({k,d:d.toLocaleDateString('en-US',{weekday:'short'}),e:EN[S.energy].t,n:shown().filter(x=>x.done).length});S.hist=S.hist.slice(-7)}
 function demo(){S.name=S.name||'Alex';S.subs=S.subs.length?S.subs:['Biology','Maths','Physics'];S.tasks=SEED.map(t=>({...t}));S.hist=HIST;S.streak=4;S.energy=null;save();location.hash='#/checkin';draw()}
 document.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(!b)return;const a=b.dataset.a,v=b.dataset.v;
 if(a==='demo')demo();
 else if(a==='ap'){panel();$('#ap').showModal()}else if(a==='apx')$('#ap').close();else if(a==='apr'){S.set={...DEF.set};save();apply();panel()}
 else if(a==='energy'){S.energy=v;save();location.hash='#/today'}
-else if(a==='up'||a==='dn'){const i=S.tasks.findIndex(x=>x.id==v),j=a==='up'?i-1:i+1;if(j>=0&&j<S.tasks.length){[S.tasks[i],S.tasks[j]]=[S.tasks[j],S.tasks[i]];save();draw(true);say('Moved '+(a==='up'?'up':'down'))}}
+else if(a==='up'||a==='dn'){const i=S.tasks.findIndex(x=>x.id==v),j=a==='up'?i-1:i+1;if(j>=0&&j<S.tasks.length){S.tasks=moveTask(S.tasks,v,a==='up'?-1:1);save();draw(true);say('Moved '+(a==='up'?'up':'down'))}}
 else if(a==='ed'){S._ed=+v;draw(true);$('#e1').focus()}
 else if(a==='cx'){S._ed=null;draw(true)}
-else if(a==='del'){const t=S.tasks.find(x=>x.id==v);S.tasks=S.tasks.filter(x=>x.id!=v);save();draw(true);say('Deleted '+t.t)}
+else if(a==='del'){const t=S.tasks.find(x=>x.id==v);S.tasks=deleteTask(S.tasks,v);save();draw(true);say('Deleted '+t.t)}
 else if(a==='rst'){S.tasks.forEach(t=>t.done=false);save();draw(true);say('Progress reset')}
 else if(a==='clr'){if(S._cf){S.tasks=[];S._cf=false;save();say('All tasks deleted')}else{S._cf=true;say('Tap again to delete all tasks')}draw(true)}
 else if(a==='sub'){S.subs=S.subs.includes(v)?S.subs.filter(x=>x!==v):[...S.subs,v];save();draw(true)}
@@ -82,9 +85,9 @@ else if(a==='time'){S.time=v;save();draw(true)}
 else if(a==='next'){const n=$('#nm');if(n)S.name=n.value.trim();if((S._ob||0)<2){S._ob=(S._ob||0)+1;draw()}else{S._ob=0;save();location.hash=S.tasks.length?'#/checkin':'#/plan'}}
 else if(a==='back'){const n=$('#nm');if(n)S.name=n.value.trim();S._ob--;draw()}
 else if(a==='skip'){S._ob=0}
-else if(a==='pause'){T.run=!T.run;say(T.run?'Timer resumed':'Timer paused');paint()}
-else if(a==='brk'){if(T.mode==='focus'){T.mode='break';T.left=T.total=300;say('Break started. Five minutes.')}else{T.mode='focus';T.left=T.total=T.m;say('Back to focus.')}T.run=true;$('#fm').textContent='';paint()}});
-document.addEventListener('change',e=>{const t=e.target;if(t.dataset.a==='tog'){const k=S.tasks.find(x=>x.id==t.dataset.v);k.done=t.checked;logDay();save();if(t.checked){const r=t.getBoundingClientRect();leaves(r.left+14,r.top+14)}const a=shown();say(`${k.t} ${k.done?'marked done':'marked not done'}. ${a.filter(x=>x.done).length} of ${a.length} tasks complete.`);draw(true)}});
+else if(a==='pause'){T=pauseOrResume(T);say(T.run?'Timer resumed':'Timer paused');paint()}
+else if(a==='brk'){const wasFocus=T.mode==='focus';T=switchTimerMode(T);say(wasFocus?'Break started. Five minutes.':'Back to focus.');$('#fm').textContent='';paint()}});
+document.addEventListener('change',e=>{const t=e.target;if(t.dataset.a==='tog'){S.tasks=toggleTask(S.tasks,t.dataset.v,t.checked);const k=S.tasks.find(x=>x.id==t.dataset.v);logDay();save();if(t.checked){const r=t.getBoundingClientRect();leaves(r.left+14,r.top+14)}const a=shown();say(`${k.t} ${k.done?'marked done':'marked not done'}. ${a.filter(x=>x.done).length} of ${a.length} tasks complete.`);draw(true)}});
 document.addEventListener('input',e=>{const t=e.target,k=t.dataset.set;if(!k)return;S.set[k]=t.type==='checkbox'?t.checked:t.type==='range'?+t.value:t.value;if(k==='size')$('#szv').textContent=t.value;save();apply()});
 document.addEventListener('submit',e=>{e.preventDefault();const f=e.target,a=f.dataset.a;
 if(a==='add'){const n=parse($('#nt').value);if(!n.length)return;S.tasks.push(...n);save();draw();$('#nt').focus();say('Task added')}
