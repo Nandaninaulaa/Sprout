@@ -1,11 +1,8 @@
-import { afterEach, expect, it, vi } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import html from '../index.html?raw';
 
-afterEach(() => {
-  vi.unstubAllGlobals();
-  document.body.innerHTML = '';
-  localStorage.clear();
-});
+// Keep the DOM mounted until jsdom tears down this isolated test file.
+// Pending hashchange events may legitimately re-render it after assertions.
 
 it('keeps the demo, check-in, low-energy task list and persistence wired together', async () => {
   localStorage.clear();
