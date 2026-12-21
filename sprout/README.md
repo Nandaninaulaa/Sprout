@@ -72,3 +72,34 @@ src/main.js       views, routing, state, timer, accessibility
 src/style.css     design tokens (light/dark/high-contrast) and styles
 public/           favicon
 ```
+
+## Installable offline app (PWA)
+
+Sprout is installable on supported desktop/mobile browsers and uses the same
+`sprout.v1` localStorage data as the regular site. No account, network API,
+migration, or synchronization service was added.
+
+1. Run `npm install && npm run build && npm run preview` from `sprout/`.
+   Test on localhost (or deploy the `dist/` directory over HTTPS); `npm run dev`
+   intentionally does not register a service worker.
+2. Visit the app **online once** and allow the offline worker to finish
+   installing. Use **Install Sprout** if the browser offers an install prompt,
+   or use the browser's Install/Add to Home Screen menu.
+3. Use DevTools > Network > Offline, reload the app, and add/edit/check off,
+   reorder and delete tasks. Reload again to verify they remain in localStorage.
+4. Deploy an updated build. When a waiting worker is available, select
+   **Update now** to activate it and reload, or **Later** to keep the current
+   version. A failed precache cannot replace the current working worker.
+
+The build generates `dist/sw.js` with a fingerprinted, precached application
+shell (HTML, CSS, JS, manifest, favicon, PNG install icons). The worker is scoped
+to the deployment directory, so subdirectory hosting is supported. External
+Google Fonts are not cached; offline rendering uses the existing system-font
+fallback. The offline cache stores only static app files; task data remains
+local to each browser/device and is **not** synced between devices.
+
+On supported mobile browsers, installation may appear under the browser's
+**Add to Home Screen** menu instead of an in-page button. Test actual installation
+and offline use in Chrome/Edge desktop, Android Chrome, and Safari on iOS; browser
+support and install UX vary. A browser must initially load the app over HTTPS
+(or localhost) while online to populate its offline cache.
