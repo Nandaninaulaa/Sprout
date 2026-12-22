@@ -47,3 +47,9 @@ dialog{border:1px solid var(--line);border-radius:24px;background:var(--card);co
 textarea{width:100%;padding:12px 16px;border-radius:14px;border:2px solid var(--line);background:var(--card);color:var(--ink);font:inherit}
 button[disabled]{opacity:.4;cursor:not-allowed}
 code{background:var(--sage);padding:1px 6px;border-radius:6px}
+
+/* PWA controls remain accessible without changing planner routing. */
+#install-app[hidden],.update-banner[hidden]{display:none!important}
+#install-app{min-height:40px;padding:0 12px;font-size:.875rem}
+.update-banner{position:fixed;inset:auto 16px 16px;z-index:40;max-width:640px;margin:0 auto;background:var(--card);border:2px solid var(--btn);border-radius:16px;box-shadow:var(--sh);padding:16px;display:flex;gap:12px;flex-wrap:wrap;align-items:center;justify-content:space-between}
+.update-banner .b{min-height:44px;padding:0 14px;font-size:.875rem}

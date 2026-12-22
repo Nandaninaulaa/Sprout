@@ -32,3 +32,6 @@ jobs:
 
       - name: Verify production build
         run: npm run build
+
+      - name: Check offline application shell
+        run: npm run verify:pwa
