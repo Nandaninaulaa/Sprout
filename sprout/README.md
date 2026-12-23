@@ -20,7 +20,7 @@ _Add your screenshots to a `docs/` folder with these file names._
 - **Onboarding** (3 steps, skippable): name, subjects, preferred study time
 - **Daily energy check-in** with three large cards
 - **Today dashboard** that adapts: Low = 2 tiny 10-min steps and a calm layout; Okay = 4 tasks and a 25-min focus block; Great = full list, stretch goal and streak card
-- **Your own tasks**: add many tasks at once (one per line, optional `Subject: task | minutes | tiny first step`), then edit, delete and reorder them; the top 2 / 4 tasks are what Low / Okay days show
+- **Your own tasks**: add many tasks at once (one per line, optional `Subject: task | minutes | tiny first step`), then edit, delete and reorder them; the first 2 / 4 eligible tasks are what Low / Okay days show
 - **Real weekly history**: Insights updates from the tasks you complete
 - **Growing plant** through 5 stages as tasks are completed, plus leaf confetti on completion
 - **Focus mode**: full-screen timer with pause/resume and an "I need a break" button; Esc exits
@@ -29,6 +29,27 @@ _Add your screenshots to a `docs/` folder with these file names._
 - **Demo mode**: loads sample tasks and a week of history in one click
 - **Design decisions page** for judges
 - Empty, loading and storage-error states
+
+## Recurring tasks
+
+In **My tasks**, enter a task and optional subject. Choose **Daily**, **Weekly**
+(on the start weekday), **Weekdays** (Monday–Friday), or **Custom days** and
+select at least one day. The start date defaults to today in your local time.
+Select **Add task**. Custom and weekday schedules begin on the first matching
+date on or after the start. Quick add and bulk entry still create one-time tasks.
+
+- **Today** shows due tasks in your chosen order, subject to your energy limit.
+  An overdue task stays available until completed. Missed days do not pile up.
+- Check a task to see its next date. Sprout keeps it checked for the day and
+  schedules the next matching day after completion. Uncheck it the same day
+  to undo. Future tasks stay in **My tasks** until due.
+- Choose **Edit** to change a schedule, or select **Does not repeat** and
+  **Save** to stop repeats while keeping the task and its past completions.
+  **Delete and stop repeats**
+  removes the task and cancels future repeats.
+- Expand **Recurring task history** in **My tasks** to see the original title,
+  subject, scheduled date and completion date, even after editing or deleting
+  the task. History is stored in this browser.
 
 ## Accessibility
 Semantic HTML, skip link, visible focus rings, full keyboard navigation, aria-live announcements for timer and task updates, 44px+ touch targets, never relies on colour alone, respects `prefers-reduced-motion` and `prefers-color-scheme`.

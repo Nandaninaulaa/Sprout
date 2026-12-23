@@ -1,3 +1,5 @@
+import { calendar, nextOccurrence, occurrenceKey } from './recurrence.js';
+
 export const STORAGE_KEY = 'sprout.v1';
 
 export function loadState(storage, defaults, key = STORAGE_KEY) {
@@ -5,6 +7,43 @@ export function loadState(storage, defaults, key = STORAGE_KEY) {
     const restored = JSON.parse(storage.getItem(key) || '{}');
     if (!restored || typeof restored !== 'object' || Array.isArray(restored)) {
       return structuredClone(defaults);
+    }
+    for (const field of ['tasks', 'hist', 'completionHistory', 'occurrenceHistory']) {
+      if (!Array.isArray(defaults[field])) continue;
+      restored[field] = Array.isArray(restored[field])
+        ? restored[field].filter(item => item && typeof item === 'object' && !Array.isArray(item))
+        : defaults[field];
+    }
+    if (Array.isArray(restored.hist)) {
+      restored.hist = restored.hist.filter(row => typeof row.e === 'string' &&
+        typeof row.d === 'string' && Number.isFinite(row.n));
+    }
+    const records = new Map();
+    if (Array.isArray(restored.occurrenceHistory)) {
+      for (const row of restored.occurrenceHistory) {
+        if (Number.isSafeInteger(row?.taskId) && calendar(row.scheduledFor) && calendar(row.completedOn) &&
+            row.completedOn >= row.scheduledFor && row.key === row.taskId + ':' + row.scheduledFor &&
+            typeof row.title === 'string' && typeof row.subject === 'string' && !records.has(row.key))
+          records.set(row.key, row);
+      }
+      restored.occurrenceHistory = [...records.values()];
+    }
+    for (const task of restored.tasks || []) {
+      const id = occurrenceKey(task);
+      if (!task.done || !id) continue;
+      // A missing date must not default to the scheduled day for a late completion.
+      const completedOn = records.get(id)?.completedOn ?? task.completedOn;
+      const next = calendar(completedOn) && nextOccurrence(task.recurrence, task.scheduledFor, completedOn);
+      if (next) {
+        task.completedOn = completedOn;
+        task.nextScheduledFor = next;
+      } else {
+        task.done = false;
+        delete task.completedOn;
+        delete task.nextScheduledFor;
+        if (Array.isArray(restored.completionHistory))
+          restored.completionHistory = restored.completionHistory.filter(entry => entry.id !== id);
+      }
     }
     const settings = restored.set && typeof restored.set === 'object' && !Array.isArray(restored.set)
       ? restored.set : {};
