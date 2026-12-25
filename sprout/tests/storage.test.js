@@ -42,3 +42,23 @@ describe('localStorage persistence', () => {
     expect(saveState(broken, defaults)).toBe(false);
   });
 });
+
+it('restores valid optional planning data and sanitizes only invalid fields and order', () => {
+  const storage = localStorage;
+  const state = { ...defaults, tasks: [
+    { id: 1, priority: 'high', deadline: '2028-02-29', extra: 'keep' },
+    { id: 2, priority: 'bad', deadline: '2027-02-29' },
+    { id: 3, done: true },
+  ], recommendationOrder: ['3', '1', '1', 'stale', {}, '2'] };
+  try {
+    expect(saveState(storage, state)).toBe(true);
+    const loaded = loadState(storage, defaults);
+    expect(loaded.recommendationOrder).toEqual(['3', '1', '2']);
+    expect(loaded.tasks).toEqual([state.tasks[0],
+      { id: 2, priority: 'medium', deadline: null }, state.tasks[2]]);
+    saveState(storage, { ...loaded, recommendationOrder: null });
+    expect(loadState(storage, defaults).recommendationOrder).toBeNull();
+  } finally {
+    storage.removeItem(STORAGE_KEY);
+  }
+});
