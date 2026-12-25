@@ -1,4 +1,5 @@
-import { calendar, nextOccurrence, occurrenceKey } from './recurrence.js';
+import { calendar, nextOccurrence, occurrenceKey, taskDeadline } from './recurrence.js';
+import { cleanOrder, taskPriority } from './prioritization.js';
 
 export const STORAGE_KEY = 'sprout.v1';
 
@@ -29,6 +30,8 @@ export function loadState(storage, defaults, key = STORAGE_KEY) {
       restored.occurrenceHistory = [...records.values()];
     }
     for (const task of restored.tasks || []) {
+      if ('priority' in task) task.priority = taskPriority(task);
+      if ('deadline' in task) task.deadline = taskDeadline(task);
       const id = occurrenceKey(task);
       if (!task.done || !id) continue;
       // A missing date must not default to the scheduled day for a late completion.
@@ -45,6 +48,8 @@ export function loadState(storage, defaults, key = STORAGE_KEY) {
           restored.completionHistory = restored.completionHistory.filter(entry => entry.id !== id);
       }
     }
+    if ('recommendationOrder' in restored)
+      restored.recommendationOrder = cleanOrder(restored.tasks || [], restored.recommendationOrder);
     const settings = restored.set && typeof restored.set === 'object' && !Array.isArray(restored.set)
       ? restored.set : {};
     return { ...defaults, ...restored, set: { ...defaults.set, ...settings } };

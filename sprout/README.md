@@ -20,7 +20,7 @@ _Add your screenshots to a `docs/` folder with these file names._
 - **Onboarding** (3 steps, skippable): name, subjects, preferred study time
 - **Daily energy check-in** with three large cards
 - **Today dashboard** that adapts: Low = 2 tiny 10-min steps and a calm layout; Okay = 4 tasks and a 25-min focus block; Great = full list, stretch goal and streak card
-- **Your own tasks**: add many tasks at once (one per line, optional `Subject: task | minutes | tiny first step`), then edit, delete and reorder them; the first 2 / 4 eligible tasks are what Low / Okay days show
+- **Your own tasks**: add many tasks at once (one per line, optional `Subject: task | minutes | tiny first step`), then edit, delete and reorder them; Today recommends 2 tasks on Low days and 4 on Okay days
 - **Real weekly history**: Insights updates from the tasks you complete
 - **Growing plant** through 5 stages as tasks are completed, plus leaf confetti on completion
 - **Focus mode**: full-screen timer with pause/resume and an "I need a break" button; Esc exits
@@ -30,6 +30,29 @@ _Add your screenshots to a `docs/` folder with these file names._
 - **Design decisions page** for judges
 - Empty, loading and storage-error states
 
+## Task priorities and deadlines
+
+In **My tasks**, add or edit a task to choose **High**, **Medium** (the
+default) or **Low** priority. Add an optional deadline or choose **Clear
+deadline**. Quick add and bulk entry start at Medium with no deadline.
+
+- **Today** puts overdue tasks first, then tasks due today, then those due
+  in the next two local calendar days, then everything else. Within each
+  group, higher priority comes first, followed by earlier deadlines.
+- For ties, Low favours short tasks (up to 10 minutes), Okay favours
+  11–25 minutes and Great favours longer tasks. Remaining ties follow
+  **My tasks** order.
+- Use the arrows on **Today** to set a manual order saved in this browser.
+  New eligible tasks join the end. **Restore automatic order** turns
+  ranking back on. Neither action rearranges **My tasks**.
+- **Show more** indicates how many extra tasks are urgent. Expand it to
+  complete or undo extra tasks. Only the current goal counts towards your
+  plant. Checked tasks keep their places when completed. Changing energy,
+  priorities or deadlines can change which tasks count towards the goal.
+- A repeating task keeps its priority across the series. Its deadline
+  must be on or after the scheduled date and applies only to the current
+  occurrence. Undo keeps it. The next occurrence starts without a deadline.
+
 ## Recurring tasks
 
 In **My tasks**, enter a task and optional subject. Choose **Daily**, **Weekly**
@@ -38,7 +61,7 @@ select at least one day. The start date defaults to today in your local time.
 Select **Add task**. Custom and weekday schedules begin on the first matching
 date on or after the start. Quick add and bulk entry still create one-time tasks.
 
-- **Today** shows due tasks in your chosen order, subject to your energy limit.
+- **Today** shows eligible tasks in automatic or manual order, subject to your energy limit.
   An overdue task stays available until completed. Missed days do not pile up.
 - Check a task to see its next date. Sprout keeps it checked for the day and
   schedules the next matching day after completion. Uncheck it the same day

@@ -59,6 +59,12 @@ export function isDue(task, today) {
   return Boolean(occurrenceKey(task) && calendar(today) && task.scheduledFor <= today);
 }
 
+export function taskDeadline(task) {
+  if (!calendar(task.deadline)) return null;
+  if (task.recurrence && (!calendar(task.scheduledFor) || task.deadline < task.scheduledFor)) return null;
+  return task.deadline;
+}
+
 // A completed row stays checked today. Editing it changes only the pending successor.
 export function scheduleTask(task, rule, start) {
   const recurrence = normalize(rule);
@@ -71,7 +77,9 @@ export function scheduleTask(task, rule, start) {
   }
   const scheduledFor = findDay(recurrence, start, start, true);
   if (!scheduledFor || !nextOccurrence(recurrence, scheduledFor)) return null;
-  return { ...task, recurrence, scheduledFor };
+  const scheduled = { ...task, recurrence, scheduledFor };
+  if ('deadline' in scheduled) scheduled.deadline = taskDeadline(scheduled);
+  return scheduled;
 }
 
 export function removeSchedule(task) {
@@ -112,5 +120,6 @@ export function rollover(task, today) {
       !calendar(task.nextScheduledFor) || task.completedOn < task.scheduledFor ||
       task.nextScheduledFor <= task.completedOn || today <= task.completedOn) return task;
   const { completedOn, nextScheduledFor, ...rest } = task;
+  if ('deadline' in rest) rest.deadline = null;
   return { ...rest, scheduledFor: nextScheduledFor, done: false };
 }

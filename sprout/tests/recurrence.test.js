@@ -137,3 +137,27 @@ describe('recurring task lifecycle', () => {
     expect(rollover(invalid, monday)).toBe(invalid);
   });
 });
+
+it('validates the actual scheduled date and keeps valid deadlines when editing or stopping', () => {
+  const dated = { ...task, priority: 'low', deadline: saturday };
+  const first = scheduleTask(dated, daily, friday);
+  expect(removeSchedule(first)).toEqual(dated);
+  expect(scheduleTask(first, weekly, saturday).deadline).toBe(saturday);
+  expect(scheduleTask(first, weekdays, saturday).deadline).toBeNull();
+  expect(scheduleTask(dated, daily, monday).deadline).toBeNull();
+});
+
+it('preserves a deadline through completion and undo but never transfers it to a successor', () => {
+  const first = scheduleTask({ ...task, priority: 'high', deadline: friday }, daily, friday);
+  const key = occurrenceKey(first);
+  const { task: done, history } = completeOccurrence(first, [], friday, key);
+  const saved = structuredClone(history);
+  expect(done.deadline).toBe(friday);
+  expect(undoCompletion(done, history, friday, key).task).toEqual(first);
+  const edited = scheduleTask(done, daily, monday);
+  expect(edited.deadline).toBe(friday);
+  expect(rollover(edited, saturday)).toMatchObject({
+    priority: 'high', deadline: null, scheduledFor: monday, done: false,
+  });
+  expect(history).toEqual(saved);
+});

@@ -1,5 +1,6 @@
 import "./style.css";
-import { scheduleTask, removeSchedule, localDateKey, rollover, isDue, occurrenceKey, completeOccurrence, undoCompletion } from './recurrence.js';
+import { recommendations, moveRecommendation, taskPriority, deadlineInfo } from './prioritization.js';
+import { taskDeadline, scheduleTask, removeSchedule, localDateKey, rollover, isDue, occurrenceKey, completeOccurrence, undoCompletion } from './recurrence.js';
 import { recordCompletion, studyRecommendations } from "./recommendations.js";
 import { visibleTasks, plantStage, parseTasks, moveTask, toggleTask, deleteTask } from "./planner.js";
 import { loadState, saveState } from "./storage.js";
@@ -7,7 +8,10 @@ import { newFocusTimer, pauseOrResume, switchTimerMode, advanceTimer, formatTime
 const $=s=>document.querySelector(s),esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const KEY='sprout.v1',DEF={set:{dys:0,size:16,hc:0,rm:0,calm:0,theme:'auto'},name:'',subs:[],time:'Morning',energy:null,tasks:[],hist:[],completionHistory:[],occurrenceHistory:[],streak:0};
 let S=loadState(localStorage,DEF,KEY);
-function save(){if(!saveState(localStorage,S,KEY))$('#err').hidden=false}
+function save(){
+  if (S.recommendationOrder && day) S.recommendationOrder = todayPlan().order;
+  if (!saveState(localStorage, S, KEY)) $('#err').hidden = false;
+}
 const SEED=[['Biology','Summarise Chapter 4','Read just the first page of Chapter 4'],['Maths','Practise 5 integration problems','Solve one worked example'],['History','Outline your essay introduction','Write one opening sentence'],['Physics','Review lab notes','Skim your lab notes once'],['English','Annotate the assigned poem','Underline three lines that stand out'],['Chemistry','Make 20 flashcards','Make 5 flashcards'],['CS','Debug assignment 3','Re-read the error message and note one clue']].map(x=>({s:x[0],t:x[1],tiny:x[2],done:false}));
 const HIST=[['Mon','Okay',4],['Tue','Great',7],['Wed','Low',2],['Thu','Okay',4],['Fri','Great',6],['Sat','Low',1],['Sun','Okay',3]].map(x=>({d:x[0],e:x[1],n:x[2]}));
 const FULL={Mon:'Monday',Tue:'Tuesday',Wed:'Wednesday',Thu:'Thursday',Fri:'Friday',Sat:'Saturday',Sun:'Sunday'};
@@ -17,14 +21,16 @@ function apply(){const s=S.set,d=document.documentElement;d.style.fontSize=s.siz
 const say=t=>{$('#live').textContent='';setTimeout(()=>$('#live').textContent=t,50)};
 let day, midnightTimer;
 const eligible = () => S.tasks.filter(task => isDue(task, day));
-const shown = () => visibleTasks(eligible(), S.energy);
+let expanded = false;
+const todayPlan = () => recommendations(S.tasks, S.energy, day, S.recommendationOrder, true);
+const shown = (plan = todayPlan()) => visibleTasks(plan.rows, S.energy).map(row => row.task);
 
 function reconcileDay(now = new Date()) {
   const today = localDateKey(now);
   if (day === today) return false;
   day = today;
   const tasks = S.tasks.map(task => rollover(task, day));
-  if (tasks.some((task, i) => task !== S.tasks[i])) {
+  if (S.recommendationOrder || tasks.some((task, i) => task !== S.tasks[i])) {
     S.tasks = tasks;
     save();
   }
@@ -38,10 +44,11 @@ function watchMidnight() {
   const midnight = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
   midnightTimer = setTimeout(watchMidnight, midnight - now);
   // Keep an active focus session or an in-progress edit intact.
-  if (changed && location.hash.split('?')[0] === '#/today') {
-    const draft = $('#nt')?.value;
-    draw(true);
-    if (draft && $('#nt')) $('#nt').value = draft;
+  if (!changed) return;
+  if (location.hash.split('?')[0] === '#/today') draw(true);
+  // Refresh only read-only rows. Rebuilding My tasks would discard open forms.
+  for (const row of document.querySelectorAll('[data-summary]')) {
+    row.innerHTML = planSummary(S.tasks[row.dataset.summary]);
   }
 }
 
@@ -76,6 +83,76 @@ const dateFormat = new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium', timeZ
 function displayDate(key) {
   const date = new Date(key + 'T00:00:00Z');
   return Number.isFinite(date.getTime()) ? dateFormat.format(date) : 'Unknown date';
+}
+
+function priorityFields(task = {}) {
+  const id = task.id == null ? 'new' : 'edit';
+  return `<div class="priority-fields row">
+    <label>Priority<select name="priority">
+      ${['High', 'Medium', 'Low'].map(label => `<option value="${label.toLowerCase()}"
+        ${taskPriority(task) === label.toLowerCase() ? 'selected' : ''}>${label}</option>`).join('')}
+    </select></label>
+    <label>Deadline (optional)<input type="date" name="deadline" aria-describedby="${id}-hint ${id}-error"
+      value="${taskDeadline(task) || ''}"></label>
+    <button type="button" class="lnk" data-a="clearDeadline">Clear deadline</button>
+  </div><p class="mut" id="${id}-hint">For repeats, priority applies to the series and the deadline applies only to this occurrence.</p>`;
+}
+
+function planSummary(t) {
+  return `<b>${esc(t.t)}</b>${t.done?' ✓ done':''}<br><span class="mut" style="font-size:.875rem">${esc(t.s)} · ${esc(t.m||25)} min · First step: ${esc(t.tiny)}</span>${prioritySummary(t)}${scheduleSummary(t)}`;
+}
+
+function prioritySummary(task, info = deadlineInfo(task, day)) {
+  const p = taskPriority(task);
+  const parts = [p[0].toUpperCase() + p.slice(1) + ' priority'];
+  if (info.deadline) {
+    const date = displayDate(info.deadline);
+    parts.unshift(task.done ? 'Deadline: ' + date :
+      info.urgency === 'overdue' ? 'Overdue · ' + date :
+      info.urgency === 'today' ? 'Due today' :
+      info.urgency === 'soon' ? (info.days === 1 ? 'Due tomorrow' : 'Due in 2 days') :
+      'Due ' + date);
+  }
+  return `<span class="schedule">${parts.join(' · ')}</span>`;
+}
+
+function todayList(plan, limit) {
+  const { rows, items, order } = plan;
+  const low = S.energy === 'low';
+  const positions = new Map(items.map((item, i) => [item.key, i]));
+  const row = item => {
+    const { task: t, key } = item;
+    const index = positions.get(key);
+    const id = esc(t.id);
+    const context = low && !String(t.tiny).includes(t.t) ? t.t + ' · ' + t.s : t.s;
+    const move = (direction, disabled) => `<button class="lnk" id="rec-${direction}-${id}"
+      data-a="rec-${direction}" data-v="${key}" aria-label="Move ${esc(t.t)} ${direction}"
+      ${disabled ? 'disabled' : ''}>${direction === 'up' ? '↑' : '↓'}</button>`;
+    return `<li>
+      <label for="c${id}"><input type="checkbox" id="c${id}" data-a="tog"
+        data-occurrence="${occurrenceKey(t) || ''}" data-v="${id}" ${t.done ? 'checked' : ''}>
+        <span><b class="${t.done ? 'd' : ''}">${esc(low ? t.tiny : t.t)}</b><br>
+        <span class="mut">${esc(context)}${t.done ? ' · Done ✓' : ''}</span>
+        ${prioritySummary(t, item)}${scheduleSummary(t)}</span>
+      </label>
+      <div class="row"><span class="tag">${low ? 10 : item.minutes} min</span>
+        ${t.done || !key ? '' : move('up', index === 0) + move('down', index === items.length - 1)}
+      </div>
+    </li>`;
+  };
+  const extra = rows.slice(limit);
+  const urgent = extra.filter(item => !item.task.done && item.urgency !== 'later').length;
+  return `<div class="row order-bar"><strong>${order ? 'Manual order' : 'Automatic order'}</strong>
+    ${order ? '<button class="lnk" id="restore-order" data-a="automatic">Restore automatic order</button>' : ''}
+  </div>
+  <ul class="tl today-list">${rows.slice(0, limit).map(row).join('')}</ul>
+  ${extra.length ? `<button class="b o" id="more-tasks" data-a="more" aria-expanded="${expanded}" aria-controls="extra-tasks">
+    ${expanded ? 'Hide' : 'Show'} ${extra.length} more${urgent ? ' · ' + urgent + ' urgent' : ''}
+  </button>
+  <div id="extra-tasks" ${expanded ? '' : 'hidden'}>
+    <p class="mut">Extra tasks are outside today’s progress goal.</p>
+    <ul class="tl today-list">${expanded ? extra.map(row).join('') : ''}</ul>
+  </div>` : ''}`;
 }
 
 function repeatFields(task = {}) {
@@ -165,6 +242,18 @@ function saveTask(form) {
     if (!task.done && S.occurrenceHistory.some(entry => entry.key === occurrenceKey(task)))
       return error(form.elements.start, 'Already completed on that date. Choose a later start.');
   }
+  const deadline = data.get('deadline') || null;
+  const stale = editing && form.dataset.occurrence !== (occurrenceKey(previous) || '');
+  if (stale && form.elements.deadline.value !== form.elements.deadline.defaultValue)
+    return error(form.elements.deadline, 'This task rolled over. Reopen the editor to set a deadline.');
+  task.priority = taskPriority({ priority: data.get('priority') });
+  if (!stale) {
+    task.deadline = deadline;
+    if (form.elements.deadline.validity.badInput || taskDeadline(task) !== deadline)
+      return error(form.elements.deadline, task.recurrence
+        ? 'Choose a valid deadline on or after ' + displayDate(task.scheduledFor) + ' or clear it.'
+        : 'Choose a valid deadline or clear it.');
+  }
   if (editing) S.tasks[S.tasks.indexOf(previous)] = task;
   else S.tasks.push(task);
   S._ed = null;
@@ -182,13 +271,13 @@ const V={
 onboard:()=>{const o=S._ob||0;const body=[`<label class="f" for="nm">What should we call you?</label><input id="nm" type="text" value="${esc(S.name)}" autocomplete="given-name" placeholder="e.g. Alex">`,`<p class="f" style="font-weight:500" id="sl">Which subjects are you studying?</p><div class="row" role="group" aria-labelledby="sl">${['Maths','Biology','Physics','Chemistry','History','English','CS','Economics'].map(s=>`<button class="chip" aria-pressed="${S.subs.includes(s)}" data-a="sub" data-v="${s}">${s}</button>`).join('')}</div>`,`<p class="f" style="font-weight:500" id="tl">When do you like to study?</p><div class="row" role="radiogroup" aria-labelledby="tl">${['Morning','Afternoon','Evening'].map(s=>`<button class="chip" role="radio" aria-checked="${S.time===s}" aria-pressed="${S.time===s}" data-a="time" data-v="${s}">${s}</button>`).join('')}</div>`][o];
 return `<div class="card" style="max-width:560px;margin:auto"><p class="mut">Step ${o+1} of 3</p><div class="prog" role="progressbar" aria-valuemin="1" aria-valuemax="3" aria-valuenow="${o+1}" style="margin-bottom:24px"><i style="width:${(o+1)/3*100}%"></i></div><h1 style="font-size:1.75rem">${['Welcome to Sprout','Your subjects','Your best time'][o]}</h1>${body}<div class="row" style="margin-top:32px;justify-content:space-between"><span class="row">${o?'<button class="b o" data-a="back">Back</button>':''}<button class="b" data-a="next">${o===2?'Finish':'Next'}</button></span><a class="lnk" href="#/checkin" data-a="skip">Skip for now</a></div></div>`},
 checkin:()=>`<div style="max-width:900px;margin:auto"><h1>${S.name?esc(S.name)+', how’s':'How’s'} your energy today?</h1><p class="mut" style="font-size:1.25rem">Be honest. Sprout will fit the plan to you, not the other way round.</p><div class="big" role="group" aria-label="Energy level">${Object.entries(EN).map(([k,v])=>`<button class="eb" data-a="energy" data-v="${k}"><span class="ic" aria-hidden="true">${v.ic}</span><b>${v.t}</b><span class="mut">${v.d}</span></button>`).join('')}</div></div>`,
-today:()=>{const e=S.energy,E=EN[e],a=shown(),dn=a.filter(t=>t.done).length,st=stage();
-const list=a.length?`<ul class="tl">${a.map(t=>`<li><label for="c${t.id}"><input type="checkbox" id="c${t.id}" data-a="tog" data-occurrence="${occurrenceKey(t) || ''}" data-v="${t.id}" ${t.done?'checked':''}><span><b class="${t.done?'d':''}">${esc(e==='low'?t.tiny:t.t)}</b><br><span class="mut" style="font-size:.875rem">${esc(t.s)}${t.done?' · Done ✓':''}</span>${scheduleSummary(t)}</span><span class="tag">${e==='low'?10:(t.m||25)} min</span></label></li>`).join('')}</ul>`:`<div class="card" style="text-align:center"><div aria-hidden="true" style="font-size:3rem">🪴</div><h2>Nothing planned yet</h2><p class="mut">Add your first task, or load sample tasks to explore.</p><a class="b" href="#/plan">Add my tasks</a> <button class="b o" data-a="demo">Load demo tasks</button></div>`;
+today:()=>{const e=S.energy,E=EN[e],plan=todayPlan(),a=shown(plan),dn=a.filter(t=>t.done).length,st=plantStage(a);
+const list=a.length?todayList(plan,a.length):`<div class="card" style="text-align:center"><div aria-hidden="true" style="font-size:3rem">🪴</div><h2>Nothing planned yet</h2><p class="mut">Add your first task, or load sample tasks to explore.</p><a class="b" href="#/plan">Add my tasks</a> <button class="b o" data-a="demo">Load demo tasks</button></div>`;
 return `<div class="${e==='low'?'low':''}"><div class="row" style="justify-content:space-between"><div><h1>${S.name?'Hi '+esc(S.name)+'. ':''}${E.t==='Low'?'A gentle day':E.t==='Okay'?'A steady day':'A big day'}</h1><p class="mut" style="font-size:1.25rem">${E.msg}</p></div><a class="b o" href="#/checkin">Change energy</a></div>
 <div class="grid g2" style="margin-top:16px"><div><div class="row" style="margin-bottom:12px;justify-content:space-between"><h2 style="margin:0;font-size:1.25rem">${e==='low'?'Your tiny steps':'Today’s tasks'}</h2><span aria-hidden="true" class="mut">${dn} of ${a.length} done</span></div><div class="prog" role="progressbar" aria-label="Tasks done" aria-valuemin="0" aria-valuemax="${a.length}" aria-valuenow="${dn}" style="margin-bottom:20px"><i style="width:${a.length?dn/a.length*100:0}%"></i></div>${list}
-${a.length&&dn===a.length?'<div class="card" style="margin-top:20px"><h3>All done 🌸</h3><p class="mut" style="margin:0">Your plant is in full bloom. Rest well.</p></div>':''}
+${a.length&&dn===a.length?'<div class="card" style="margin-top:20px"><h3>Today’s goal complete 🌸</h3><p class="mut" style="margin:0">Your plant is in full bloom. Rest well.</p></div>':''}
 <p style="margin-top:16px"><a href="#/plan">Manage, edit or reorder my tasks</a></p>${e!=='low'?`<form data-a="add" class="row" style="margin-top:20px;flex-wrap:nowrap"><label class="sr" for="nt">Add a task</label><input id="nt" type="text" placeholder="Add a task…"><button class="b o" type="submit">Add</button></form>`:''}</div>
-<aside class="grid" style="align-content:start"><section class="card ne" aria-labelledby="study-recommendations"><h2 id="study-recommendations" style="font-size:1.25rem">Your study recommendations</h2><ul>${studyRecommendations(eligible(),S.completionHistory,S.hist).map(message=>`<li>${esc(message)}</li>`).join('')}</ul><p class="mut" style="font-size:.875rem">Based on your recorded activity, not measured focus time.</p></section><div class="card pl"><h2 style="font-size:1.25rem">Your plant</h2><div id="pl">${plant(st,rm()?'':(S._ls!==st?'pop':''))}</div><p style="margin:0"><b>${SN[st]}</b> <span class="mut">· stage ${st+1} of 5</span></p></div>
+<aside class="grid" style="align-content:start"><section class="card ne" aria-labelledby="study-recommendations"><h2 id="study-recommendations" style="font-size:1.25rem">Your study recommendations</h2><ul>${studyRecommendations(plan.rows.map(row => row.task),S.completionHistory,S.hist).map(message=>`<li>${esc(message)}</li>`).join('')}</ul><p class="mut" style="font-size:.875rem">Based on your recorded activity, not measured focus time.</p></section><div class="card pl"><h2 style="font-size:1.25rem">Your plant</h2><div id="pl">${plant(st,rm()?'':(S._ls!==st?'pop':''))}</div><p style="margin:0"><b>${SN[st]}</b> <span class="mut">· stage ${st+1} of 5</span></p></div>
 ${a.length?`<div class="card"><h3>${e==='low'?'One 10-minute step':'Focus block'}</h3><p class="mut">${e==='low'?'Just ten minutes. You can stop whenever.':'A 25-minute timer with a break button.'}</p><a class="b" href="#/focus">Start ${EN[e].m}-min focus</a></div>`:''}
 ${e==='great'?`<div class="card ne"><h3>Stretch goal ✨</h3><p class="mut" style="margin:0">Explain one concept out loud in 5 minutes, no notes.</p></div><div class="card ne"><h3>🔥 ${S.streak||1}-day streak</h3><p class="mut" style="margin:0">Low days count too. Showing up is the point.</p></div>`:''}</aside></div></div>`},
 focus:()=>`<div class="fs"><div><p id="mode" class="mut" style="font-size:1.25rem;font-weight:500">Focus time</p><div class="ring"><svg viewBox="0 0 200 200" aria-hidden="true"><circle cx="100" cy="100" r="90" fill="none" stroke="var(--sage)" stroke-width="10"/><circle id="rg" cx="100" cy="100" r="90" fill="none" stroke="var(--btn)" stroke-width="10" stroke-linecap="round" stroke-dasharray="565.5" stroke-dashoffset="0"/></svg><div class="in"><div class="tm" id="tm">--:--</div></div></div><p id="fm" class="mut" style="min-height:1.6em;margin-top:24px"></p><div class="row" style="justify-content:center"><button class="b" id="pb" data-a="pause">Pause</button><button class="b o" id="bb" data-a="brk">I need a break</button><a class="b o" href="#/today">Finish</a></div><p class="row" style="justify-content:center;margin-top:24px"><button class="lnk" data-a="ap">Accessibility</button></p></div></div>`,
@@ -196,14 +285,15 @@ insights:()=>{const H=S.hist;if(!H.length)return `<div class="card" style="max-w
 const mx=Math.max(...H.map(x=>x.n),1),best=H.reduce((a,b)=>b.n>a.n?b:a),low=H.filter(x=>x.e==='Low'),avg=low.length?Math.round(low.reduce((s,x)=>s+x.n,0)/low.length):0,tm=(S.time||'Morning').toLowerCase();
 return `<h1>Your week</h1><div class="card"><p style="font-size:1.25rem"><b>You focus best on ${FULL[best.d]} ${tm}s.</b> <span class="mut">${low.length?`Even on Low days you finished about ${avg} tasks. Small steps add up.`:''}</span></p><svg class="chart" viewBox="0 0 420 220" role="img" aria-label="Tasks completed per day: ${H.map(x=>`${x.d} ${x.n} tasks on a ${x.e} day`).join(', ')}" style="width:100%;max-width:640px">${H.map((x,i)=>{const h=x.n/mx*140,X=14+i*58;const fill=x.e==='Great'?'var(--btn)':x.e==='Okay'?'var(--leaf)':'var(--coral)';return `<rect x="${X}" y="${170-h}" width="40" height="${h}" rx="8" fill="${fill}" ${x.e==='Low'?'stroke="var(--ink)" stroke-dasharray="4 3"':''}/><text x="${X+20}" y="${164-h}" text-anchor="middle">${x.n}</text><text x="${X+20}" y="190" text-anchor="middle">${x.d}</text><text x="${X+20}" y="208" text-anchor="middle" style="font-weight:600">${x.e[0]}</text>`}).join('')}</svg><p class="mut" style="font-size:.875rem;margin:8px 0 0">Bars show tasks completed. L = Low, O = Okay, G = Great energy. Low-energy bars have a dashed outline.</p></div>`},
 plan:()=>{const ed=S._ed,ib='class="b o" style="padding:0 14px;min-width:48px"';
-const row=(t,i)=>ed===t.id?`<li><form data-a="save" data-v="${t.id}" data-occurrence="${occurrenceKey(t) || ''}" class="task-editor"><label class="f" for="e1">Task</label><input id="e1" name="t" type="text" value="${esc(t.t)}" required><label class="f" for="e2">Subject</label><input id="e2" name="s" type="text" value="${esc(t.s)}"><label class="f" for="e3">Minutes (5 to 180)</label><input id="e3" name="m" type="text" inputmode="numeric" value="${t.m||25}"><label class="f" for="e4">Tiny first step (shown on Low days)</label><input id="e4" name="tiny" type="text" value="${esc(t.tiny)}">${repeatFields(t)}<div class="row" style="margin-top:8px"><button class="b" type="submit">Save</button><button class="b o" type="button" data-a="cx">Cancel</button></div></form></li>`:`<li style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:12px 16px"><span style="flex:1;min-width:180px"><b>${esc(t.t)}</b>${t.done?' ✓ done':''}<br><span class="mut" style="font-size:.875rem">${esc(t.s)} · ${t.m||25} min · First step: ${esc(t.tiny)}</span>${scheduleSummary(t)}</span><button ${ib} id="u${t.id}" data-a="up" data-v="${t.id}" aria-label="Move ${esc(t.t)} up" ${i?'':'disabled'}>↑</button><button ${ib} id="n${t.id}" data-a="dn" data-v="${t.id}" aria-label="Move ${esc(t.t)} down" ${i<S.tasks.length-1?'':'disabled'}>↓</button><button ${ib} id="ed${t.id}" data-a="ed" data-v="${t.id}" aria-label="Edit ${esc(t.t)}">Edit</button><button ${ib} id="x${t.id}" data-a="del" data-v="${t.id}" aria-label="Delete ${esc(t.t)}${t.recurrence?' and stop repeats':''}">Delete${t.recurrence?' and stop repeats':''}</button></li>`;
-return `<div style="max-width:760px;margin:auto"><h1>My tasks</h1><p class="mut" style="font-size:1.25rem">Add, edit and reorder your own tasks. The first 2 due tasks show on Low days and the top 4 on Okay days, so put what matters most first.</p>
+const row=(t,i)=>ed===t.id?`<li><form data-a="save" data-v="${esc(t.id)}" data-occurrence="${occurrenceKey(t) || ''}" class="task-editor"><label class="f" for="e1">Task</label><input id="e1" name="t" type="text" value="${esc(t.t)}" required><label class="f" for="e2">Subject</label><input id="e2" name="s" type="text" value="${esc(t.s)}"><label class="f" for="e3">Minutes (5 to 180)</label><input id="e3" name="m" type="text" inputmode="numeric" value="${esc(t.m||25)}"><label class="f" for="e4">Tiny first step (shown on Low days)</label><input id="e4" name="tiny" type="text" value="${esc(t.tiny)}">${priorityFields(t)}${repeatFields(t)}<div class="row" style="margin-top:8px"><button class="b" type="submit">Save</button><button class="b o" type="button" data-a="cx">Cancel</button></div></form></li>`:`<li style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:12px 16px"><span data-summary="${i}" style="flex:1;min-width:180px">${planSummary(t)}</span><button ${ib} id="u${esc(t.id)}" data-a="up" data-v="${esc(t.id)}" aria-label="Move ${esc(t.t)} up" ${i?'':'disabled'}>↑</button><button ${ib} id="n${esc(t.id)}" data-a="dn" data-v="${esc(t.id)}" aria-label="Move ${esc(t.t)} down" ${i<S.tasks.length-1?'':'disabled'}>↓</button><button ${ib} id="ed${esc(t.id)}" data-a="ed" data-v="${esc(t.id)}" aria-label="Edit ${esc(t.t)}">Edit</button><button ${ib} id="x${esc(t.id)}" data-a="del" data-v="${esc(t.id)}" aria-label="Delete ${esc(t.t)}${t.recurrence?' and stop repeats':''}">Delete${t.recurrence?' and stop repeats':''}</button></li>`;
+return `<div style="max-width:760px;margin:auto"><h1>My tasks</h1><p class="mut" style="font-size:1.25rem">Add, edit and reorder your own tasks. Today recommends 2 tasks on Low days and 4 on Okay days. Reordering here keeps your own list separate.</p>
 <form class="card single-task" data-a="single">
   <h2>Add a task</h2>
   <div class="row">
     <label>Task<input id="single-title" name="t" type="text" required></label>
     <label>Subject (optional)<input name="s" type="text"></label>
   </div>
+  ${priorityFields()}
   ${repeatFields()}
   <button class="b" type="submit">Add task</button>
 </form>
@@ -221,7 +311,9 @@ function draw(keep){reconcileDay();const r=location.hash.replace('#/','').split(
 const id=keep&&document.activeElement&&document.activeElement.id;clearInterval(T.iv);
 if(v==='focus'){if(!T.on)T=newFocusTimer(EN[S.energy].m)}else T={on:false};
 $('#nav').innerHTML=(v===''||v==='onboard')?`<a href="#/design">Design notes</a><button class="lnk" data-a="ap" aria-haspopup="dialog">♿ Accessibility</button>`:NAVL.map(x=>`<a href="#/${x[0]}" ${x[0]===v?'aria-current="page"':''} class="${x[0]==='insights'||x[0]==='design'?'ne':''}">${x[1]}</a>`).join('')+`<button class="lnk" data-a="ap" aria-haspopup="dialog">♿ Accessibility</button>`;
+const draft = keep && v === 'today' && $('#nt')?.value;
 $('#main').innerHTML=V[v]();
+if (draft && $('#nt')) $('#nt').value = draft;
 if(v==='today')S._ls=stage();
 if(v==='focus'){paint();T.iv=setInterval(tick,1000);say('Focus timer started')}
 if(keep){const el=id&&document.getElementById(id);el&&el.focus()}else{window.scrollTo(0,0);$('#main').focus({preventScroll:true})}}
@@ -241,11 +333,42 @@ const parse = txt => {
   return parseTasks(txt, () => id);
 };
 function logDay(d){const k=localDateKey(d);S.hist=S.hist.filter(x=>x.k!==k);S.hist.push({k,d:d.toLocaleDateString('en-US',{weekday:'short'}),e:EN[S.energy].t,n:shown().filter(x=>x.done).length});S.hist=S.hist.slice(-7)}
-function demo(){const firstId=freshId();S.completionHistory=[];S.name=S.name||'Alex';S.subs=S.subs.length?S.subs:['Biology','Maths','Physics'];S.tasks=SEED.map((t,i)=>({...t,id:firstId+i}));S.hist=HIST;S.streak=4;S.energy=null;save();location.hash='#/checkin';draw()}
+function demo(){S.recommendationOrder=null;expanded=false;const firstId=freshId();S.completionHistory=[];S.name=S.name||'Alex';S.subs=S.subs.length?S.subs:['Biology','Maths','Physics'];S.tasks=SEED.map((t,i)=>({...t,id:firstId+i}));S.hist=HIST;S.streak=4;S.energy=null;save();location.hash='#/checkin';draw()}
 document.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(!b)return;const a=b.dataset.a,v=b.dataset.v;
 if(a==='demo')demo();
 else if(a==='ap'){panel();$('#ap').showModal()}else if(a==='apx')$('#ap').close();else if(a==='apr'){S.set={...DEF.set};save();apply();panel()}
-else if(a==='energy'){S.energy=v;save();location.hash='#/today'}
+else if(a==='clearDeadline'){
+  const field = b.form.elements.deadline;
+  field.value = '';
+  field.dispatchEvent(new Event('change', { bubbles: true }));
+  field.focus();
+}
+else if(a==='more'){
+  expanded = !expanded;
+  draw(true);
+}
+else if(a==='automatic'){
+  S.recommendationOrder = null;
+  save();
+  draw(true);
+  $('.today-list input')?.focus();
+  say('Automatic order restored');
+}
+else if(a==='rec-up'||a==='rec-down'){
+  reconcileDay();
+  const plan = todayPlan();
+  const direction = a === 'rec-up' ? -1 : 1;
+  const moved = plan.items.find(item => item.key === v);
+  if (!moved) return draw(true);
+  S.recommendationOrder = moveRecommendation(plan, v, direction);
+  save();
+  if (!shown().includes(moved.task)) expanded = true;
+  draw(true);
+  const button = document.getElementById(b.id);
+  if (!button || button.disabled) document.getElementById('c' + moved.task.id)?.focus();
+  say('Moved ' + moved.task.t + (direction < 0 ? ' up' : ' down'));
+}
+else if(a==='energy'){expanded=false;S.energy=v;save();location.hash='#/today'}
 else if(a==='up'||a==='dn'){const i=S.tasks.findIndex(x=>x.id==v),j=a==='up'?i-1:i+1;if(j>=0&&j<S.tasks.length){S.tasks=moveTask(S.tasks,v,a==='up'?-1:1);save();draw(true);say('Moved '+(a==='up'?'up':'down'))}}
 else if(a==='ed'){S._ed=+v;draw(true);$('#e1').focus()}
 else if(a==='cx'){S._ed=null;draw(true)}
@@ -260,7 +383,7 @@ else if(a==='rst'){
   if (S.energy && S.hist.some(entry => entry.k === day)) logDay(now);
   save();draw(true);say('Progress reset')
 }
-else if(a==='clr'){if(S._cf){S.tasks=[];S._cf=false;save();say('All tasks deleted')}else{S._cf=true;say('Tap again to delete all tasks')}draw(true)}
+else if(a==='clr'){if(S._cf){S.tasks=[];S.recommendationOrder=null;expanded=false;S._cf=false;save();say('All tasks deleted')}else{S._cf=true;say('Tap again to delete all tasks')}draw(true)}
 else if(a==='sub'){S.subs=S.subs.includes(v)?S.subs.filter(x=>x!==v):[...S.subs,v];save();draw(true)}
 else if(a==='time'){S.time=v;save();draw(true)}
 else if(a==='next'){const n=$('#nm');if(n)S.name=n.value.trim();if((S._ob||0)<2){S._ob=(S._ob||0)+1;draw()}else{S._ob=0;save();location.hash=S.tasks.length?'#/checkin':'#/plan'}}
@@ -282,7 +405,7 @@ document.addEventListener('change', e => {
   if (input.dataset.a !== 'tog') return;
   const now = new Date();
   reconcileDay(now);
-  const task = shown().find(item => item.id == input.dataset.v);
+  const task = (expanded ? eligible() : shown()).find(item => item.id == input.dataset.v);
   if (!task || !changeCompletion(task, input.checked, input.dataset.occurrence, now)) {
     draw(true);
     return;
