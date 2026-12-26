@@ -15,7 +15,10 @@ export function shiftCalendar(date, view, count = 1) {
     const day = start.getUTCDate();
     start.setUTCDate(1);
     start.setUTCMonth(start.getUTCMonth() + count);
-    const final = new Date(Date.UTC(start.getUTCFullYear(), start.getUTCMonth() + 1, 0)).getUTCDate();
+    const lastDay = new Date(start);
+    lastDay.setUTCMonth(lastDay.getUTCMonth() + 1);
+    lastDay.setUTCDate(0);
+    const final = lastDay.getUTCDate();
     start.setUTCDate(Math.min(day, final));
   }
   return start.getUTCFullYear() > 9999 || start.getUTCFullYear() < 1
