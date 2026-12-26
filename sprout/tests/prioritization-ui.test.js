@@ -32,7 +32,11 @@ function cleanup() {
   document.body.replaceChildren();
 }
 async function mount(tasks, level = 'great', route = 'today') {
+  // Clearing fake timers can reset the clock to its original real-time value.
+  // Preserve the scenario date across cleanup and simulated reloads.
+  const scenarioTime = Date.now();
   cleanup();
+  vi.setSystemTime(scenarioTime);
   vi.resetModules();
   if (tasks) localStorage.setItem(STORAGE_KEY, JSON.stringify({ tasks, energy: level }));
   document.body.innerHTML = new DOMParser().parseFromString(html, 'text/html').body.innerHTML;
