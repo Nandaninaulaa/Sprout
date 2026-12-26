@@ -98,8 +98,17 @@ function priorityFields(task = {}) {
   </div><p class="mut" id="${id}-hint">For repeats, priority applies to the series and the deadline applies only to this occurrence.</p>`;
 }
 
+function noteField(task = {}) {
+  return `<label class="f">Notes (optional)<textarea name="notes" rows="2">${esc(task.notes || '')}</textarea></label>
+    <button type="button" class="lnk" data-a="clearNote">Clear note</button>`;
+}
+
+function noteSummary(task) {
+  return task.notes ? `<span class="schedule">📝 ${esc(task.notes)}</span>` : '';
+}
+
 function planSummary(t) {
-  return `<b>${esc(t.t)}</b>${t.done?' ✓ done':''}<br><span class="mut" style="font-size:.875rem">${esc(t.s)} · ${esc(t.m||25)} min · First step: ${esc(t.tiny)}</span>${prioritySummary(t)}${scheduleSummary(t)}`;
+  return `<b>${esc(t.t)}</b>${t.done?' ✓ done':''}<br><span class="mut" style="font-size:.875rem">${esc(t.s)} · ${esc(t.m||25)} min · First step: ${esc(t.tiny)}</span>${prioritySummary(t)}${scheduleSummary(t)}${noteSummary(t)}`;
 }
 
 function prioritySummary(task, info = deadlineInfo(task, day)) {
@@ -133,7 +142,7 @@ function todayList(plan, limit) {
         data-occurrence="${occurrenceKey(t) || ''}" data-v="${id}" ${t.done ? 'checked' : ''}>
         <span><b class="${t.done ? 'd' : ''}">${esc(low ? t.tiny : t.t)}</b><br>
         <span class="mut">${esc(context)}${t.done ? ' · Done ✓' : ''}</span>
-        ${prioritySummary(t, item)}${scheduleSummary(t)}</span>
+        ${prioritySummary(t, item)}${scheduleSummary(t)}${noteSummary(t)}</span>
       </label>
       <div class="row"><span class="tag">${low ? 10 : item.minutes} min</span>
         ${t.done || !key ? '' : move('up', index === 0) + move('down', index === items.length - 1)}
@@ -215,6 +224,9 @@ function saveTask(form) {
   let task = previous ? { ...previous } : { id: freshId(), done: false, m: 25 };
   task.t = title;
   task.s = data.get('s').trim() || 'General';
+    const notes = (data.get('notes') || '').trim();
+  if (notes) task.notes = notes;
+  else delete task.notes;
   if (editing) {
     task.m = Math.min(180, Math.max(5, parseInt(data.get('m'), 10) || 25));
     task.tiny = data.get('tiny').trim() || 'Start with just 10 minutes';
@@ -285,7 +297,7 @@ insights:()=>{const H=S.hist;if(!H.length)return `<div class="card" style="max-w
 const mx=Math.max(...H.map(x=>x.n),1),best=H.reduce((a,b)=>b.n>a.n?b:a),low=H.filter(x=>x.e==='Low'),avg=low.length?Math.round(low.reduce((s,x)=>s+x.n,0)/low.length):0,tm=(S.time||'Morning').toLowerCase();
 return `<h1>Your week</h1><div class="card"><p style="font-size:1.25rem"><b>You focus best on ${FULL[best.d]} ${tm}s.</b> <span class="mut">${low.length?`Even on Low days you finished about ${avg} tasks. Small steps add up.`:''}</span></p><svg class="chart" viewBox="0 0 420 220" role="img" aria-label="Tasks completed per day: ${H.map(x=>`${x.d} ${x.n} tasks on a ${x.e} day`).join(', ')}" style="width:100%;max-width:640px">${H.map((x,i)=>{const h=x.n/mx*140,X=14+i*58;const fill=x.e==='Great'?'var(--btn)':x.e==='Okay'?'var(--leaf)':'var(--coral)';return `<rect x="${X}" y="${170-h}" width="40" height="${h}" rx="8" fill="${fill}" ${x.e==='Low'?'stroke="var(--ink)" stroke-dasharray="4 3"':''}/><text x="${X+20}" y="${164-h}" text-anchor="middle">${x.n}</text><text x="${X+20}" y="190" text-anchor="middle">${x.d}</text><text x="${X+20}" y="208" text-anchor="middle" style="font-weight:600">${x.e[0]}</text>`}).join('')}</svg><p class="mut" style="font-size:.875rem;margin:8px 0 0">Bars show tasks completed. L = Low, O = Okay, G = Great energy. Low-energy bars have a dashed outline.</p></div>`},
 plan:()=>{const ed=S._ed,ib='class="b o" style="padding:0 14px;min-width:48px"';
-const row=(t,i)=>ed===t.id?`<li><form data-a="save" data-v="${esc(t.id)}" data-occurrence="${occurrenceKey(t) || ''}" class="task-editor"><label class="f" for="e1">Task</label><input id="e1" name="t" type="text" value="${esc(t.t)}" required><label class="f" for="e2">Subject</label><input id="e2" name="s" type="text" value="${esc(t.s)}"><label class="f" for="e3">Minutes (5 to 180)</label><input id="e3" name="m" type="text" inputmode="numeric" value="${esc(t.m||25)}"><label class="f" for="e4">Tiny first step (shown on Low days)</label><input id="e4" name="tiny" type="text" value="${esc(t.tiny)}">${priorityFields(t)}${repeatFields(t)}<div class="row" style="margin-top:8px"><button class="b" type="submit">Save</button><button class="b o" type="button" data-a="cx">Cancel</button></div></form></li>`:`<li style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:12px 16px"><span data-summary="${i}" style="flex:1;min-width:180px">${planSummary(t)}</span><button ${ib} id="u${esc(t.id)}" data-a="up" data-v="${esc(t.id)}" aria-label="Move ${esc(t.t)} up" ${i?'':'disabled'}>↑</button><button ${ib} id="n${esc(t.id)}" data-a="dn" data-v="${esc(t.id)}" aria-label="Move ${esc(t.t)} down" ${i<S.tasks.length-1?'':'disabled'}>↓</button><button ${ib} id="ed${esc(t.id)}" data-a="ed" data-v="${esc(t.id)}" aria-label="Edit ${esc(t.t)}">Edit</button><button ${ib} id="x${esc(t.id)}" data-a="del" data-v="${esc(t.id)}" aria-label="Delete ${esc(t.t)}${t.recurrence?' and stop repeats':''}">Delete${t.recurrence?' and stop repeats':''}</button></li>`;
+const row=(t,i)=>ed===t.id?`<li><form data-a="save" data-v="${esc(t.id)}" data-occurrence="${occurrenceKey(t) || ''}" class="task-editor"><label class="f" for="e1">Task</label><input id="e1" name="t" type="text" value="${esc(t.t)}" required><label class="f" for="e2">Subject</label><input id="e2" name="s" type="text" value="${esc(t.s)}"><label class="f" for="e3">Minutes (5 to 180)</label><input id="e3" name="m" type="text" inputmode="numeric" value="${esc(t.m||25)}"><label class="f" for="e4">Tiny first step (shown on Low days)</label><input id="e4" name="tiny" type="text" value="${esc(t.tiny)}">${priorityFields(t)}${noteField(t)}${repeatFields(t)}<div class="row" style="margin-top:8px"><button class="b" type="submit">Save</button><button class="b o" type="button" data-a="cx">Cancel</button></div></form></li>`:`<li style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:12px 16px"><span data-summary="${i}" style="flex:1;min-width:180px">${planSummary(t)}</span><button ${ib} id="u${esc(t.id)}" data-a="up" data-v="${esc(t.id)}" aria-label="Move ${esc(t.t)} up" ${i?'':'disabled'}>↑</button><button ${ib} id="n${esc(t.id)}" data-a="dn" data-v="${esc(t.id)}" aria-label="Move ${esc(t.t)} down" ${i<S.tasks.length-1?'':'disabled'}>↓</button><button ${ib} id="ed${esc(t.id)}" data-a="ed" data-v="${esc(t.id)}" aria-label="Edit ${esc(t.t)}">Edit</button><button ${ib} id="x${esc(t.id)}" data-a="del" data-v="${esc(t.id)}" aria-label="Delete ${esc(t.t)}${t.recurrence?' and stop repeats':''}">Delete${t.recurrence?' and stop repeats':''}</button></li>`;
 return `<div style="max-width:760px;margin:auto"><h1>My tasks</h1><p class="mut" style="font-size:1.25rem">Add, edit and reorder your own tasks. Today recommends 2 tasks on Low days and 4 on Okay days. Reordering here keeps your own list separate.</p>
 <form class="card single-task" data-a="single">
   <h2>Add a task</h2>
@@ -343,6 +355,13 @@ else if(a==='clearDeadline'){
   field.dispatchEvent(new Event('change', { bubbles: true }));
   field.focus();
 }
+
+else if(a==='clearNote'){
+  const field = b.form.elements.notes;
+  field.value = '';
+  field.focus();
+}
+
 else if(a==='more'){
   expanded = !expanded;
   draw(true);
