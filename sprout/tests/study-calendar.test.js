@@ -78,3 +78,36 @@ describe('week/month calendar navigation',()=>{
     expect(empty).toContain('Nothing scheduled for this day');
   });
 });
+
+describe('calendar projection regressions', () => {
+  it('deduplicates completion history without inventing a deadline', () => {
+    const task = { id: 1, t: 'Review', done: true, scheduledFor: '2026-12-26',
+      recurrence: { frequency: 'daily', start: '2026-12-26' } };
+    const history = [{ taskId: 1, scheduledFor: '2026-12-26' }];
+    const entries = tasksForCalendar([task], history, '2026-12-21', '2026-12-27', '2026-12-26').get('2026-12-26');
+    expect(entries).toHaveLength(1);
+    expect(entries[0]).toMatchObject({ completed: true, isDeadline: false, status: 'done' });
+  });
+
+  it('combines a scheduled task and same-day deadline and excludes undated tasks', () => {
+    const tasks = [
+      { id: 1, t: 'Exam', scheduledFor: '2026-12-27', deadline: '2026-12-27', done: false },
+      { id: 2, t: 'Undated', done: false },
+    ];
+    const entries = tasksForCalendar(tasks, [], '2026-12-21', '2026-12-27', '2026-12-26');
+    expect(entries.size).toBe(1);
+    expect(entries.get('2026-12-27')).toHaveLength(1);
+    expect(entries.get('2026-12-27')[0]).toMatchObject({ isDeadline: true, status: 'upcoming' });
+  });
+
+  it('shows overflow and all tasks in selected-day details', () => {
+    const tasks = Array.from({ length: 10 }, (_, i) => ({
+      id: i + 1, t: 'Task ' + (i + 1), scheduledFor: '2026-12-26', done: false,
+    }));
+    const html = renderStudyCalendar({ tasks, history: [], today: '2026-12-26',
+      anchor: '2026-12-26', selected: '2026-12-26', view: 'month', escape: String });
+    expect(html).toContain('+7 more');
+    expect(html).toContain('10 tasks');
+    expect(html).toContain('<b>Task 10</b>');
+  });
+});
