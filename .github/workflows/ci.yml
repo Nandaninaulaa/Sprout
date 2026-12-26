@@ -1,0 +1,58 @@
+name: Tests and production build
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  test-and-build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: sprout
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Install dependencies
+        run: npm install --no-audit --no-fund
+
+      - name: Run unit tests
+        run: npm test
+
+      - name: Verify production build
+        run: npm run build
+
+      - name: Check offline application shell
+        run: npm run verify:pwa
+
+  calendar-regression:
+    name: Study calendar regression and build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: sprout
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: Install dependencies
+        run: npm install --no-audit --no-fund
+      - name: Run calendar regression tests
+        run: npx vitest run tests/study-calendar.test.js
+      - name: Verify production build
+        run: npm run build
+      - name: Verify offline shell
+        run: npm run verify:pwa

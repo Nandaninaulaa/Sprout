@@ -2,7 +2,10 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="icon" href="%BASE_URL%favicon.svg" type="image/svg+xml">
+<link rel="manifest" href="%BASE_URL%manifest.webmanifest">
+<link rel="apple-touch-icon" href="%BASE_URL%icons/icon-192.png">
+<meta name="theme-color" content="#3d6a50">
 <meta name="description" content="Sprout is an adaptive study planner that reshapes your day around your energy level.">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Sprout – a study planner that adapts to your energy</title>
@@ -12,11 +15,13 @@
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
-<header id="hd"><div class="bar"><a class="brand" href="#/"><span aria-hidden="true">🌱</span> Sprout</a><nav id="nav" aria-label="Main"></nav></div></header>
+<header id="hd"><div class="bar"><a class="brand" href="#/"><span aria-hidden="true">🌱</span> Sprout</a><nav id="nav" aria-label="Main"></nav><button id="install-app" class="b o" type="button" hidden>Install Sprout</button></div></header>
 <div id="err" class="err" role="alert" hidden style="max-width:1100px;margin:16px auto">We couldn’t save your progress in this browser. Your plan still works for this visit.</div>
 <main id="main" tabindex="-1"></main>
 <div id="live" class="sr" role="status" aria-live="polite"></div>
+<div id="update-banner" class="update-banner" role="status" aria-live="polite" hidden><span>A fresh version of Sprout is ready.</span><div class="row"><button id="update-app" class="b" type="button">Update now</button><button id="update-later" class="b o" type="button">Later</button></div></div>
 <dialog id="ap" aria-labelledby="apt"><h2 id="apt">Accessibility</h2><div id="apb"></div><div class="row" style="margin-top:16px"><button class="b" data-a="apx">Done</button><button class="b o" data-a="apr">Reset</button></div></dialog>
 <script type="module" src="/src/main.js"></script>
+<script type="module" src="/src/pwa.js"></script>
 </body>
 </html>
