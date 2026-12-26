@@ -4,6 +4,8 @@ import { taskDeadline, scheduleTask, removeSchedule, localDateKey, rollover, isD
 import { recordCompletion, studyRecommendations } from "./recommendations.js";
 import { visibleTasks, plantStage, parseTasks, moveTask, toggleTask, deleteTask } from "./planner.js";
 import { loadState, saveState } from "./storage.js";
+import { renderStudyCalendar } from "./calendar-view.js";
+import { shiftCalendar } from "./study-calendar.js";
 import { newFocusTimer, pauseOrResume, switchTimerMode, advanceTimer, formatTime } from "./focus-timer.js";
 const $=s=>document.querySelector(s),esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const KEY='sprout.v1',DEF={set:{dys:0,size:16,hc:0,rm:0,calm:0,theme:'auto'},name:'',subs:[],time:'Morning',energy:null,tasks:[],hist:[],completionHistory:[],occurrenceHistory:[],streak:0};
@@ -22,6 +24,7 @@ const say=t=>{$('#live').textContent='';setTimeout(()=>$('#live').textContent=t,
 let day, midnightTimer;
 const eligible = () => S.tasks.filter(task => isDue(task, day));
 let expanded = false;
+let calendarView = 'month', calendarAnchor = localDateKey(new Date()), selectedCalendarDay = calendarAnchor;
 const todayPlan = () => recommendations(S.tasks, S.energy, day, S.recommendationOrder, true);
 const shown = (plan = todayPlan()) => visibleTasks(plan.rows, S.energy).map(row => row.task);
 
@@ -45,7 +48,7 @@ function watchMidnight() {
   midnightTimer = setTimeout(watchMidnight, midnight - now);
   // Keep an active focus session or an in-progress edit intact.
   if (!changed) return;
-  if (location.hash.split('?')[0] === '#/today') draw(true);
+  if (['#/today', '#/calendar'].includes(location.hash.split('?')[0])) draw(true);
   // Refresh only read-only rows. Rebuilding My tasks would discard open forms.
   for (const row of document.querySelectorAll('[data-summary]')) {
     row.innerHTML = planSummary(S.tasks[row.dataset.summary]);
@@ -314,11 +317,15 @@ return `<div style="max-width:760px;margin:auto"><h1>My tasks</h1><p class="mut"
 ${S.tasks.length?`<ul class="tl">${S.tasks.map(row).join('')}</ul>`:'<div class="card" style="text-align:center"><div aria-hidden="true" style="font-size:3rem">📝</div><h2>No tasks yet</h2><p class="mut" style="margin:0">Paste a few lines above to get started.</p></div>'}
 ${completionLog()}
 <div class="row" style="margin-top:24px"><a class="b o" href="#/onboard">Edit my name, subjects and study time</a><a class="b" href="#/checkin">Back to my day</a></div></div>`},
+calendar:()=>renderStudyCalendar({
+  tasks:S.tasks, history:S.occurrenceHistory, today:localDateKey(new Date()),
+  view:calendarView, anchor:calendarAnchor, selected:selectedCalendarDay, escape:esc,
+}),
 design:()=>`<div style="max-width:760px;margin:auto"><h1>Design decisions</h1><h2>The problem</h2><p>Students abandon planners because long lists feel like accusations on low-energy days. Guilt leads to avoidance, avoidance leads to quitting.</p><h2>Personas</h2><div class="grid"><div class="card"><h3>Meera, 19, first-year engineering</h3><p class="mut" style="margin:0">Juggles six subjects and variable sleep. Needs permission to do less on bad days without feeling behind.</p></div><div class="card"><h3>Sam, 21, dyslexia, final-year</h3><p class="mut" style="margin:0">Dense screens tire him. Needs adjustable type, spacing and a way to hide clutter.</p></div></div><h2 style="margin-top:32px">Why each choice</h2><ul><li><b>Energy check-in first:</b> the plan follows the person, not the reverse.</li><li><b>Max two tiny steps on Low days:</b> lowers the barrier to starting; whitespace and soft surfaces lower visual load.</li><li><b>A plant, not a score:</b> growth feedback rewards progress without punishing missed days.</li><li><b>Accessibility panel on every page:</b> settings persist and include dyslexia mode, text size, high contrast, reduced motion and calm mode.</li><li><b>Never colour alone:</b> chips show ✓, done tasks show “Done ✓”, chart bars carry letters and patterns.</li><li><b>Your tasks, your words:</b> add many tasks at once, edit any detail and reorder; the top of the list is what appears on Low days.</li><li><b>Focus mode:</b> one number, big and readable; a break button removes the guilt of stopping.</li></ul></div>`
 };
 /* ---- Router ---- */
 let T={on:false},lastStage=0;
-const NAVL=[['today','Today'],['plan','My tasks'],['checkin','Check-in'],['insights','Insights'],['design','Design notes']];
+const NAVL=[['today','Today'],['plan','My tasks'],['calendar','Calendar'],['checkin','Check-in'],['insights','Insights'],['design','Design notes']];
 function draw(keep){reconcileDay();const r=location.hash.replace('#/','').split('?')[0];let v=V[r]?r:'';if((v==='today'||v==='focus')&&!S.energy){location.replace('#/checkin');return}
 const id=keep&&document.activeElement&&document.activeElement.id;clearInterval(T.iv);
 if(v==='focus'){if(!T.on)T=newFocusTimer(EN[S.energy].m)}else T={on:false};
@@ -347,7 +354,17 @@ const parse = txt => {
 function logDay(d){const k=localDateKey(d);S.hist=S.hist.filter(x=>x.k!==k);S.hist.push({k,d:d.toLocaleDateString('en-US',{weekday:'short'}),e:EN[S.energy].t,n:shown().filter(x=>x.done).length});S.hist=S.hist.slice(-7)}
 function demo(){S.recommendationOrder=null;expanded=false;const firstId=freshId();S.completionHistory=[];S.name=S.name||'Alex';S.subs=S.subs.length?S.subs:['Biology','Maths','Physics'];S.tasks=SEED.map((t,i)=>({...t,id:firstId+i}));S.hist=HIST;S.streak=4;S.energy=null;save();location.hash='#/checkin';draw()}
 document.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(!b)return;const a=b.dataset.a,v=b.dataset.v;
-if(a==='demo')demo();
+if(a==='cal-view'){
+  calendarView = v === 'week' ? 'week' : 'month';
+  draw(true);
+}else if(a==='cal-prev'||a==='cal-next'){
+  const target=shiftCalendar(calendarAnchor,calendarView,a==='cal-prev'?-1:1);
+  if(target){calendarAnchor=target;selectedCalendarDay=target;draw(true);}
+}else if(a==='cal-today'){
+  calendarAnchor=localDateKey(new Date());selectedCalendarDay=calendarAnchor;draw(true);
+}else if(a==='cal-select'){
+  selectedCalendarDay=v;draw(true);
+}else if(a==='demo')demo();
 else if(a==='ap'){panel();$('#ap').showModal()}else if(a==='apx')$('#ap').close();else if(a==='apr'){S.set={...DEF.set};save();apply();panel()}
 else if(a==='clearDeadline'){
   const field = b.form.elements.deadline;
