@@ -44,12 +44,6 @@ export function calendarDays(anchor, view = 'month') {
   });
 }
 
-const plusDay = date => {
-  const copy = calendar(date);
-  copy.setUTCDate(copy.getUTCDate() + 1);
-  return copy.toISOString().slice(0, 10);
-};
-
 /**
  * Expand only visible occurrences. Skipped recurring occurrences remain
  * pending: they are not pretended to be completed. Completed current slots
