@@ -106,8 +106,9 @@ export function tasksForCalendar(tasks, occurrenceHistory = [], from, until, tod
       const key = item.id + ':' + item.date;
       const prior = merged.get(key);
       if (prior) {
-        prior.isDeadline = true;
+        prior.isDeadline = prior.isDeadline || item.kind === 'deadline';
         prior.kind = 'scheduled';
+        prior.completed = prior.completed || item.completed;
       } else {
         merged.set(key, { ...item, isDeadline: item.kind === 'deadline' });
       }
