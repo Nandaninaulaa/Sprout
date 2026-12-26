@@ -75,11 +75,18 @@ export function tasksForCalendar(tasks, occurrenceHistory = [], from, until, tod
 
       // Upcoming occurrences are generated from the repeat rule without ever
       // changing stored tasks. Keep the date range bounded to avoid runaway work.
+      const rule = { ...task.recurrence, start: task.recurrence.start || task.scheduledFor };
       let next = task.done && calendar(task.nextScheduledFor)
-        ? task.nextScheduledFor : nextOccurrence(task.recurrence, task.scheduledFor);
+        ? task.nextScheduledFor : nextOccurrence(rule, task.scheduledFor);
+      // Jump directly to this window for series that began years earlier.
+      if (next && next < from) {
+        const beforeFrom = calendar(from);
+        beforeFrom.setUTCDate(beforeFrom.getUTCDate() - 1);
+        next = nextOccurrence(rule, beforeFrom.toISOString().slice(0, 10));
+      }
       for (let i = 0; next && i < 65 && next <= until; i++) {
         if (next >= from) add(next, task, 'scheduled', false);
-        const following = nextOccurrence(task.recurrence, next);
+        const following = nextOccurrence(rule, next);
         if (!following || following <= next) break;
         next = following;
       }

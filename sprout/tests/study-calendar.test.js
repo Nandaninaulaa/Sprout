@@ -36,6 +36,16 @@ describe('week/month calendar navigation',()=>{
     expect(result.get('2026-12-28').some(item=>item.title==='Reading')).toBe(true);
     expect(tasks[0].done).toBe(false);
   });
+  it('projects years-old recurring schedules into the visible week',()=>{
+    const old=[{id:21,t:'Daily review',s:'Biology',done:false,
+      recurrence:{frequency:'daily',start:'2020-01-01'},scheduledFor:'2020-01-01'},
+    {id:22,t:'Weekly maths',s:'Maths',done:false,
+      recurrence:{frequency:'weekly',start:'2020-01-01'},scheduledFor:'2020-01-01'}];
+    const week=tasksForCalendar(old,[],'2026-12-21','2026-12-27','2026-12-26');
+    expect(week.get('2026-12-24').some(x=>x.id===21)).toBe(true);
+    expect(week.get('2026-12-23').some(x=>x.id===22)).toBe(true);
+    expect(week.get('2026-12-22').some(x=>x.id===22)).toBe(false);
+  });
   it('shows recorded recurring completions without duplicating the current date',()=>{
     const task={id:4,t:'Review',s:'Physics',done:true,
       recurrence:{frequency:'daily',start:'2026-12-23'},scheduledFor:'2026-12-24',
